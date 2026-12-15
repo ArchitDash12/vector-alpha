@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Loader2, TrendingUp } from "lucide-react";
 import {
   CommandDialog,
@@ -18,8 +18,23 @@ export default function SearchCommand({
   label = "Search",
   initialStocks,
   enableShortcut = true,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: SearchCommandProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (!isControlled) {
+        setInternalOpen(next);
+      }
+      controlledOnOpenChange?.(next);
+    },
+    [isControlled, controlledOnOpenChange]
+  );
+
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<StockWithWatchlistStatus[] | null>(null);
@@ -47,13 +62,17 @@ export default function SearchCommand({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
         e.preventDefault();
-        setOpen((prev) => !prev);
+        if (isControlled) {
+          controlledOnOpenChange?.(!open);
+        } else {
+          setInternalOpen((prev) => !prev);
+        }
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [enableShortcut]);
+  }, [enableShortcut, isControlled, controlledOnOpenChange, open]);
 
   useEffect(() => {
     if (!trimmedSearch) return;
@@ -131,6 +150,7 @@ export default function SearchCommand({
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
+        showCloseButton
         className="search-dialog"
       >
         <div className="search-field">

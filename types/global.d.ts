@@ -60,6 +60,8 @@ declare global {
         label?: string;
         initialStocks?: StockWithWatchlistStatus[];
         enableShortcut?: boolean;
+        open?: boolean;
+        onOpenChange?: (open: boolean) => void;
     };
 
     type WelcomeEmailData = {
