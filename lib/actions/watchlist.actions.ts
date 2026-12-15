@@ -6,6 +6,7 @@ import { getStockFinancialData } from '@/lib/actions/finnhub.actions';
 import { findWatchlistSymbolsByEmail, resolveUserIdsByEmail } from '@/lib/watchlist';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 
 async function getAuthenticatedUserContext() {
   const session = await auth?.api.getSession({
@@ -65,6 +66,7 @@ export async function addToWatchlist(
 
     return { success: true };
   } catch (error) {
+    unstable_rethrow(error);
     console.error(`Failed to add ${symbol} to watchlist:`, error);
     const errorMessage = error instanceof Error ? error.message : 'Failed to add to watchlist';
     return { success: false, error: errorMessage };
@@ -96,6 +98,7 @@ export async function removeFromWatchlist(
 
     return { success: true };
   } catch (error) {
+    unstable_rethrow(error);
     console.error(`Failed to remove ${symbol} from watchlist:`, error);
     const errorMessage = error instanceof Error ? error.message : 'Failed to remove from watchlist';
     return { success: false, error: errorMessage };
@@ -143,6 +146,7 @@ export async function getWatchlistWithData(): Promise<StockWithData[]> {
 
     return enriched;
   } catch (error) {
+    unstable_rethrow(error);
     console.error('Failed to fetch watchlist with stock data:', error);
     return [];
   }

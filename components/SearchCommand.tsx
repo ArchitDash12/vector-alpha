@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, TrendingUp } from "lucide-react";
 import {
   CommandDialog,
@@ -22,34 +22,24 @@ export default function SearchCommand({
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
-  const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>(initialStocks || []);
+  const [searchResults, setSearchResults] = useState<StockWithWatchlistStatus[] | null>(null);
+  const [watchlistOverrides, setWatchlistOverrides] = useState<{
+    base: StockWithWatchlistStatus[] | undefined;
+    map: Record<string, boolean>;
+  }>({ base: initialStocks, map: {} });
 
-  const isSearchMode = !!searchTerm.trim();
-  const displayStocks = isSearchMode ? stocks : stocks?.slice(0, 10);
+  const trimmedSearch = searchTerm.trim();
+  const isSearchMode = trimmedSearch.length > 0;
 
-  const initialStocksRef = useRef(initialStocks);
-  initialStocksRef.current = initialStocks;
-
-  const searchTermRef = useRef(searchTerm);
-  searchTermRef.current = searchTerm;
-
-  useEffect(() => {
-    if (!initialStocks) return;
-    if (!searchTermRef.current.trim()) {
-      setStocks(initialStocks);
-    } else {
-      const watchlistMap = new Map(
-        initialStocks.map((s) => [s.symbol, s.isInWatchlist])
-      );
-      setStocks((prev) =>
-        prev.map((s) =>
-          watchlistMap.has(s.symbol)
-            ? { ...s, isInWatchlist: watchlistMap.get(s.symbol)! }
-            : s
-        )
-      );
-    }
-  }, [initialStocks]);
+  const activeOverrides =
+    watchlistOverrides.base === initialStocks ? watchlistOverrides.map : {};
+  const baseStocks = isSearchMode ? (searchResults ?? []) : (initialStocks ?? []);
+  const stocks = baseStocks.map((stock) =>
+    stock.symbol in activeOverrides
+      ? { ...stock, isInWatchlist: activeOverrides[stock.symbol] }
+      : stock
+  );
+  const displayStocks = isSearchMode ? stocks : stocks.slice(0, 10);
 
   useEffect(() => {
     if (!enableShortcut) return;
@@ -66,24 +56,18 @@ export default function SearchCommand({
   }, [enableShortcut]);
 
   useEffect(() => {
-    const trimmed = searchTerm.trim();
-    if (!trimmed) {
-      setLoading(false);
-      setStocks(initialStocksRef.current || []);
-      return;
-    }
+    if (!trimmedSearch) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setLoading(true);
       try {
-        const results = await searchStocks(trimmed);
+        const results = await searchStocks(trimmedSearch);
         if (!cancelled) {
-          setStocks(results);
+          setSearchResults(results);
         }
       } catch {
         if (!cancelled) {
-          setStocks([]);
+          setSearchResults([]);
         }
       } finally {
         if (!cancelled) {
@@ -96,19 +80,39 @@ export default function SearchCommand({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchTerm]);
+  }, [trimmedSearch]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    if (!value.trim()) {
+      setLoading(false);
+      setSearchResults(null);
+    } else {
+      setLoading(true);
+    }
+  };
 
   const handleSelectStock = () => {
     setOpen(false);
     setSearchTerm("");
-    setStocks(initialStocks || []);
+    setLoading(false);
+    setSearchResults(null);
   };
 
   const handleWatchlistChange = (symbol: string, isAdded: boolean) => {
-    setStocks((prev) =>
-      prev.map((stock) =>
-        stock.symbol === symbol ? { ...stock, isInWatchlist: isAdded } : stock
-      )
+    setWatchlistOverrides((prev) => ({
+      base: initialStocks,
+      map:
+        prev.base === initialStocks
+          ? { ...prev.map, [symbol]: isAdded }
+          : { [symbol]: isAdded },
+    }));
+    setSearchResults((prev) =>
+      prev
+        ? prev.map((stock) =>
+            stock.symbol === symbol ? { ...stock, isInWatchlist: isAdded } : stock
+          )
+        : prev
     );
   };
 
@@ -133,7 +137,7 @@ export default function SearchCommand({
           <CommandInput
             placeholder="Search stocks..."
             value={searchTerm}
-            onValueChange={setSearchTerm}
+            onValueChange={handleSearchChange}
             className="search-input"
           />
           {loading && <Loader2 className="search-loader" />}
@@ -143,7 +147,7 @@ export default function SearchCommand({
             <CommandEmpty className="search-list-empty">
               Loading...
             </CommandEmpty>
-          ) : displayStocks?.length === 0 ? (
+          ) : displayStocks.length === 0 ? (
             <div className="search-list-indicator">
               {isSearchMode ? "No results found" : "No stocks available"}
             </div>
@@ -151,9 +155,9 @@ export default function SearchCommand({
             <ul>
               <div className="search-count">
                 {isSearchMode ? "Search results" : "Popular stocks"}
-                {` `}({displayStocks?.length || 0})
+                {` `}({displayStocks.length})
               </div>
-              {displayStocks?.map((stock) => (
+              {displayStocks.map((stock) => (
                 <li
                   key={stock.symbol}
                   className="search-item flex items-center justify-between gap-2 border-b border-gray-600 last:border-b-0 pb-2"

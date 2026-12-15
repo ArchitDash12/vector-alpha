@@ -1,5 +1,6 @@
 import React from 'react';
 import { headers } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 import TradingViewWidget from '@/components/TradingViewWidget';
 import WatchlistButton from '@/components/WatchlistButton';
 import {
@@ -38,6 +39,7 @@ const StockDetails = async ({ params }: StockDetailsPageProps) => {
         watchlistSymbols.includes(normalizedSymbol);
     }
   } catch (error) {
+    unstable_rethrow(error);
     console.error('Failed to get watchlist symbols:', error);
   }
 

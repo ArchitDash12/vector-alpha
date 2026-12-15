@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,15 +19,23 @@ import { getChangeColorClass } from '@/lib/utils';
 
 const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
   const router = useRouter();
-  const [items, setItems] = useState<StockWithData[]>(watchlist);
+  const [removedState, setRemovedState] = useState<{
+    watchlist: StockWithData[];
+    symbols: string[];
+  }>({ watchlist, symbols: [] });
 
-  useEffect(() => {
-    setItems(watchlist);
-  }, [watchlist]);
+  const activeRemovedSymbols =
+    removedState.watchlist === watchlist ? removedState.symbols : [];
+  const items = watchlist.filter(
+    (item) => !activeRemovedSymbols.includes(item.symbol)
+  );
 
   const handleWatchlistChange = (symbol: string, isAdded: boolean) => {
     if (!isAdded) {
-      setItems((prev) => prev.filter((item) => item.symbol !== symbol));
+      setRemovedState((prev) => ({
+        watchlist,
+        symbols: prev.watchlist === watchlist ? [...prev.symbols, symbol] : [symbol],
+      }));
     }
   };
 
@@ -55,53 +63,54 @@ const WatchlistTable = ({ watchlist }: WatchlistTableProps) => {
             </TableRow>
           ) : (
             items.map((item) => (
-            <TableRow
-              key={item.symbol}
-              className="table-row"
-              onClick={() => router.push(`/stocks/${item.symbol}`)}
-            >
-              <TableCell className="pl-4 table-cell">{item.company}</TableCell>
-              <TableCell className="table-cell">{item.symbol}</TableCell>
-              <TableCell className="table-cell">
-                {item.priceFormatted || 'N/A'}
-              </TableCell>
-              <TableCell className="table-cell">
-                <span className={getChangeColorClass(item.changePercent)}>
-                  {item.changeFormatted || 'N/A'}
-                </span>
-              </TableCell>
-              <TableCell className="table-cell">
-                {item.marketCap || 'N/A'}
-              </TableCell>
-              <TableCell className="table-cell">
-                {item.peRatio || 'N/A'}
-              </TableCell>
-              <TableCell className="table-cell">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="add-alert"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toast.info(`Price alerts for ${item.symbol} coming soon`);
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>Add Alert</span>
-                </Button>
-              </TableCell>
-              <TableCell className="table-cell">
-                <WatchlistButton
-                  symbol={item.symbol}
-                  company={item.company}
-                  isInWatchlist={true}
-                  showTrashIcon={true}
-                  type="icon"
-                  onWatchlistChange={handleWatchlistChange}
-                />
-              </TableCell>
-            </TableRow>
-          )))}
+              <TableRow
+                key={item.symbol}
+                className="table-row"
+                onClick={() => router.push(`/stocks/${item.symbol}`)}
+              >
+                <TableCell className="pl-4 table-cell">{item.company}</TableCell>
+                <TableCell className="table-cell">{item.symbol}</TableCell>
+                <TableCell className="table-cell">
+                  {item.priceFormatted || 'N/A'}
+                </TableCell>
+                <TableCell className="table-cell">
+                  <span className={getChangeColorClass(item.changePercent)}>
+                    {item.changeFormatted || 'N/A'}
+                  </span>
+                </TableCell>
+                <TableCell className="table-cell">
+                  {item.marketCap || 'N/A'}
+                </TableCell>
+                <TableCell className="table-cell">
+                  {item.peRatio || 'N/A'}
+                </TableCell>
+                <TableCell className="table-cell">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="add-alert"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toast.info(`Price alerts for ${item.symbol} coming soon`);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Alert</span>
+                  </Button>
+                </TableCell>
+                <TableCell className="table-cell">
+                  <WatchlistButton
+                    symbol={item.symbol}
+                    company={item.company}
+                    isInWatchlist={true}
+                    showTrashIcon={true}
+                    type="icon"
+                    onWatchlistChange={handleWatchlistChange}
+                  />
+                </TableCell>
+              </TableRow>
+            ))
+          )}
         </TableBody>
       </Table>
     </div>

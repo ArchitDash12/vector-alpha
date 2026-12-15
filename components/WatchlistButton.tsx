@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,19 +17,23 @@ const WatchlistButton = ({
   onWatchlistChange,
 }: WatchlistButtonProps) => {
   const router = useRouter();
-  const [inWatchlist, setInWatchlist] = useState(isInWatchlist);
+  const [optimisticOverride, setOptimisticOverride] = useState<{
+    base: boolean;
+    value: boolean;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    setInWatchlist(isInWatchlist);
-  }, [isInWatchlist]);
+  const inWatchlist =
+    optimisticOverride && optimisticOverride.base === isInWatchlist
+      ? optimisticOverride.value
+      : isInWatchlist;
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
 
     const nextState = !inWatchlist;
-    setInWatchlist(nextState);
+    setOptimisticOverride({ base: isInWatchlist, value: nextState });
 
     startTransition(async () => {
       try {
@@ -40,7 +44,7 @@ const WatchlistButton = ({
             onWatchlistChange?.(symbol, true);
             router.refresh();
           } else {
-            setInWatchlist(!nextState);
+            setOptimisticOverride(null);
             toast.error(res?.error || 'Failed to add to watchlist');
           }
         } else {
@@ -50,12 +54,12 @@ const WatchlistButton = ({
             onWatchlistChange?.(symbol, false);
             router.refresh();
           } else {
-            setInWatchlist(!nextState);
+            setOptimisticOverride(null);
             toast.error(res?.error || 'Failed to remove from watchlist');
           }
         }
       } catch {
-        setInWatchlist(!nextState);
+        setOptimisticOverride(null);
         toast.error('Something went wrong');
       }
     });

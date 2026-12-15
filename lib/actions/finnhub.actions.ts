@@ -5,7 +5,18 @@ import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import { auth } from '@/lib/better-auth/auth';
 import { findWatchlistSymbolsByEmail } from '@/lib/watchlist';
 import { headers } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
+
+type Profile2SearchResponse = {
+  name?: string;
+  ticker?: string;
+  exchange?: string;
+};
+
+type InternalSearchResult = FinnhubSearchResult & {
+  __exchange?: string;
+};
 
 const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
 const NEXT_PUBLIC_FINNHUB_API_KEY =
@@ -165,10 +176,11 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
         watchlistSet = new Set(symbols.map((s) => s.trim().toUpperCase()));
       }
     } catch (e) {
+      unstable_rethrow(e);
       console.error('Error fetching watchlist symbols during search:', e);
     }
 
-    let results: FinnhubSearchResult[] = [];
+    let results: InternalSearchResult[] = [];
 
     if (!trimmed) {
       // Fetch top 10 popular symbols' profiles
@@ -178,34 +190,31 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
           try {
             const url = `${FINNHUB_BASE_URL}/stock/profile2?symbol=${encodeURIComponent(sym)}&token=${token}`;
             // Revalidate every hour
-            const profile = await fetchJSON<any>(url, 3600);
-            return { sym, profile } as { sym: string; profile: any };
+            const profile = await fetchJSON<Profile2SearchResponse>(url, 3600);
+            return { sym, profile };
           } catch (e) {
+            unstable_rethrow(e);
             console.error('Error fetching profile2 for', sym, e);
-            return { sym, profile: null } as { sym: string; profile: any };
+            return { sym, profile: null as Profile2SearchResponse | null };
           }
         })
       );
 
       results = profiles
-        .map(({ sym, profile }) => {
+        .map(({ sym, profile }): InternalSearchResult | undefined => {
           const symbol = sym.toUpperCase();
           const name: string | undefined = profile?.name || profile?.ticker || undefined;
           const exchange: string | undefined = profile?.exchange || undefined;
           if (!name) return undefined;
-          const r: FinnhubSearchResult = {
+          return {
             symbol,
             description: name,
             displaySymbol: symbol,
             type: 'Common Stock',
+            __exchange: exchange,
           };
-          // We don't include exchange in FinnhubSearchResult type, so carry via mapping later using profile
-          // To keep pipeline simple, attach exchange via closure map stage
-          // We'll reconstruct exchange when mapping to final type
-          (r as any).__exchange = exchange; // internal only
-          return r;
         })
-        .filter((x): x is FinnhubSearchResult => Boolean(x));
+        .filter((x): x is InternalSearchResult => Boolean(x));
     } else {
       const url = `${FINNHUB_BASE_URL}/search?q=${encodeURIComponent(trimmed)}&token=${token}`;
       const data = await fetchJSON<FinnhubSearchResponse>(url, 1800);
@@ -216,8 +225,8 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
       .map((r) => {
         const upper = (r.symbol || '').toUpperCase();
         const name = r.description || upper;
-        const exchangeFromDisplay = (r.displaySymbol as string | undefined) || undefined;
-        const exchangeFromProfile = (r as any).__exchange as string | undefined;
+        const exchangeFromDisplay = r.displaySymbol || undefined;
+        const exchangeFromProfile = r.__exchange;
         const exchange = exchangeFromDisplay || exchangeFromProfile || 'US';
         const type = r.type || 'Stock';
         const item: StockWithWatchlistStatus = {
@@ -233,6 +242,7 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
 
     return mapped;
   } catch (err) {
+    unstable_rethrow(err);
     console.error('Error in stock search:', err);
     return [];
   }
