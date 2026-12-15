@@ -6,6 +6,8 @@
 
 Built with Next.js 16, React 19, TypeScript, Tailwind CSS v4, MongoDB, BetterAuth, Finnhub, TradingView, Inngest, and Gemini.
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-vector--alpha--alpha.vercel.app-0FEDBE?style=for-the-badge&logo=vercel&logoColor=black)](https://vector-alpha-alpha.vercel.app/)
+
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -14,7 +16,7 @@ Built with Next.js 16, React 19, TypeScript, Tailwind CSS v4, MongoDB, BetterAut
 [![BetterAuth](https://img.shields.io/badge/Auth-BetterAuth-18181B?style=flat-square)](https://www.better-auth.com/)
 [![Inngest](https://img.shields.io/badge/Workflows-Inngest-6366F1?style=flat-square)](https://www.inngest.com/)
 
-[Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Project Structure](#project-structure) · [Getting Started](#getting-started) · [Environment Variables](#environment-variables)
+[Live Demo](https://vector-alpha-alpha.vercel.app/) · [Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Project Structure](#project-structure) · [Getting Started](#getting-started) · [Environment Variables](#environment-variables)
 
 </div>
 
