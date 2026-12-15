@@ -222,3 +222,38 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
   }
 });
 
+function formatTradingViewSymbol(symbol: string, exchange?: string): string {
+  const upper = symbol.trim().toUpperCase();
+  if (upper.includes(':')) return upper;
+
+  const ex = (exchange || '').toUpperCase();
+  if (ex.includes('NASDAQ')) return `NASDAQ:${upper}`;
+  if (ex.includes('NEW YORK STOCK EXCHANGE') || ex.includes('NYSE')) return `NYSE:${upper}`;
+  if (ex.includes('AMEX') || ex.includes('NYSE ARCA')) return `AMEX:${upper}`;
+
+  return upper;
+}
+
+export const getStockProfile = cache(
+  async (symbol: string): Promise<{ company: string; tvSymbol: string }> => {
+    const upper = symbol.trim().toUpperCase();
+    try {
+      const token = process.env.FINNHUB_API_KEY || NEXT_PUBLIC_FINNHUB_API_KEY;
+      if (!token) {
+        return { company: upper, tvSymbol: upper };
+      }
+
+      const cleanSymbol = upper.includes(':') ? upper.split(':')[1] : upper;
+      const url = `${FINNHUB_BASE_URL}/stock/profile2?symbol=${encodeURIComponent(cleanSymbol)}&token=${token}`;
+      const profile = await fetchJSON<{ name?: string; exchange?: string }>(url, 3600);
+
+      const company = profile?.name?.trim() || upper;
+      const tvSymbol = formatTradingViewSymbol(upper, profile?.exchange);
+      return { company, tvSymbol };
+    } catch (err) {
+      console.error(`Error fetching stock profile for ${upper}:`, err);
+      return { company: upper, tvSymbol: upper };
+    }
+  }
+);
+

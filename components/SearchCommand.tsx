@@ -51,7 +51,7 @@ export default function SearchCommand({
   }, []);
 
   const handleSearch = async () => {
-    if(!isSearchMode) return setStocks(initialStocks)
+    if(!isSearchMode) return setStocks(initialStocks || []);
 
     setLoading(true)
 
@@ -76,7 +76,7 @@ export default function SearchCommand({
   const handleSelectStock = () => {
     setOpen(false);
     setSearchTerm('')
-    setStocks(initialStocks)
+    setStocks(initialStocks || [])
   };
 
   return (
@@ -149,4 +149,3 @@ export default function SearchCommand({
 }
 
 export { SearchCommand };
-
