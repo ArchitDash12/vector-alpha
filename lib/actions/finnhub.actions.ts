@@ -1,7 +1,10 @@
 'use server';
 
-import { formatArticle, getDateRange, validateArticle } from '@/lib/utils';
+import { formatArticle, formatChangePercent, formatMarketCapValue, formatPrice, getDateRange, validateArticle } from '@/lib/utils';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
+import { auth } from '@/lib/better-auth/auth';
+import { findWatchlistSymbolsByEmail } from '@/lib/watchlist';
+import { headers } from 'next/headers';
 import { cache } from 'react';
 
 const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
@@ -152,6 +155,19 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
 
     const trimmed = typeof query === 'string' ? query.trim() : '';
 
+    let watchlistSet = new Set<string>();
+    try {
+      const session = await auth?.api.getSession({
+        headers: await headers(),
+      });
+      if (session?.user?.email) {
+        const symbols = await findWatchlistSymbolsByEmail(session.user.email);
+        watchlistSet = new Set(symbols.map((s) => s.trim().toUpperCase()));
+      }
+    } catch (e) {
+      console.error('Error fetching watchlist symbols during search:', e);
+    }
+
     let results: FinnhubSearchResult[] = [];
 
     if (!trimmed) {
@@ -209,7 +225,7 @@ export const searchStocks = cache(async (query?: string): Promise<StockWithWatch
           name,
           exchange,
           type,
-          isInWatchlist: false,
+          isInWatchlist: watchlistSet.has(upper),
         };
         return item;
       })
@@ -254,6 +270,91 @@ export const getStockProfile = cache(
       console.error(`Error fetching stock profile for ${upper}:`, err);
       return { company: upper, tvSymbol: upper };
     }
+  }
+);
+
+export const getStockFinancialData = cache(
+  async (symbol: string): Promise<{
+    company: string;
+    currentPrice?: number;
+    changePercent?: number;
+    priceFormatted: string;
+    changeFormatted: string;
+    marketCap: string;
+    peRatio: string;
+  }> => {
+    const upper = symbol.trim().toUpperCase();
+    const cleanSymbol = upper.includes(':') ? upper.split(':')[1] : upper;
+    const token = process.env.FINNHUB_API_KEY || NEXT_PUBLIC_FINNHUB_API_KEY;
+
+    if (!token) {
+      return {
+        company: cleanSymbol,
+        priceFormatted: 'N/A',
+        changeFormatted: 'N/A',
+        marketCap: 'N/A',
+        peRatio: 'N/A',
+      };
+    }
+
+    const quoteUrl = `${FINNHUB_BASE_URL}/quote?symbol=${encodeURIComponent(cleanSymbol)}&token=${token}`;
+    const profileUrl = `${FINNHUB_BASE_URL}/stock/profile2?symbol=${encodeURIComponent(cleanSymbol)}&token=${token}`;
+    const financialsUrl = `${FINNHUB_BASE_URL}/stock/metric?symbol=${encodeURIComponent(cleanSymbol)}&metric=all&token=${token}`;
+
+    const [quoteRes, profileRes, financialsRes] = await Promise.allSettled([
+      fetchJSON<QuoteData>(quoteUrl),
+      fetchJSON<ProfileData>(profileUrl, 3600),
+      fetchJSON<FinancialsData>(financialsUrl, 3600),
+    ]);
+
+    const quote = quoteRes.status === 'fulfilled' ? quoteRes.value : undefined;
+    const profile = profileRes.status === 'fulfilled' ? profileRes.value : undefined;
+    const financials = financialsRes.status === 'fulfilled' ? financialsRes.value : undefined;
+
+    const currentPrice =
+      typeof quote?.c === 'number' && Number.isFinite(quote.c) && quote.c > 0
+        ? quote.c
+        : undefined;
+    const changePercent =
+      typeof quote?.dp === 'number' && Number.isFinite(quote.dp)
+        ? quote.dp
+        : undefined;
+
+    const priceFormatted = currentPrice !== undefined ? formatPrice(currentPrice) : 'N/A';
+    const changeFormatted =
+      changePercent !== undefined
+        ? formatChangePercent(changePercent) || '0.00%'
+        : 'N/A';
+
+    // Finnhub profile2 reports marketCapitalization in millions
+    const marketCap =
+      typeof profile?.marketCapitalization === 'number' &&
+      Number.isFinite(profile.marketCapitalization) &&
+      profile.marketCapitalization > 0
+        ? formatMarketCapValue(profile.marketCapitalization * 1_000_000)
+        : 'N/A';
+
+    const rawPe =
+      financials?.metric?.peBasicExclExtraTTM ??
+      financials?.metric?.peExclExtraTTM ??
+      financials?.metric?.peTTM ??
+      financials?.metric?.peNormalizedAnnual ??
+      financials?.metric?.peAnnual;
+
+    const peRatio =
+      typeof rawPe === 'number' && Number.isFinite(rawPe) && rawPe > 0
+        ? rawPe.toFixed(2)
+        : 'N/A';
+
+    return {
+      company: profile?.name?.trim() || cleanSymbol,
+      currentPrice,
+      changePercent,
+      priceFormatted,
+      changeFormatted,
+      marketCap,
+      peRatio,
+    };
   }
 );
 

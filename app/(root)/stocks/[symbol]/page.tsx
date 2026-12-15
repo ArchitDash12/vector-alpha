@@ -17,9 +17,13 @@ import { getStockProfile } from '@/lib/actions/finnhub.actions';
 const StockDetails = async ({ params }: StockDetailsPageProps) => {
   const { symbol: rawSymbol } = await params;
   const symbol = decodeURIComponent(rawSymbol);
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const cleanSymbol = normalizedSymbol.includes(':')
+    ? normalizedSymbol.split(':')[1]
+    : normalizedSymbol;
   const scriptUrl = 'https://s3.tradingview.com/external-embedding/embed-widget-';
 
-  const { company, tvSymbol } = await getStockProfile(symbol);
+  const { company, tvSymbol } = await getStockProfile(normalizedSymbol);
 
   let isInWatchlist = false;
   try {
@@ -29,7 +33,9 @@ const StockDetails = async ({ params }: StockDetailsPageProps) => {
 
     if (session?.user?.email) {
       const watchlistSymbols = await getWatchlistSymbolsByEmail(session.user.email);
-      isInWatchlist = watchlistSymbols.includes(symbol.toUpperCase());
+      isInWatchlist =
+        watchlistSymbols.includes(cleanSymbol) ||
+        watchlistSymbols.includes(normalizedSymbol);
     }
   } catch (error) {
     console.error('Failed to get watchlist symbols:', error);
@@ -59,7 +65,7 @@ const StockDetails = async ({ params }: StockDetailsPageProps) => {
       {/* Right Column */}
       <section className="flex flex-col gap-6 sm:gap-8">
         <WatchlistButton
-          symbol={symbol.toUpperCase()}
+          symbol={cleanSymbol}
           company={company}
           isInWatchlist={isInWatchlist}
         />

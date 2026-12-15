@@ -59,6 +59,7 @@ declare global {
         renderAs?: 'button' | 'text' | 'none';
         label?: string;
         initialStocks?: StockWithWatchlistStatus[];
+        enableShortcut?: boolean;
     };
 
     type WelcomeEmailData = {

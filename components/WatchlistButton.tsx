@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -15,10 +16,18 @@ const WatchlistButton = ({
   type = 'button',
   onWatchlistChange,
 }: WatchlistButtonProps) => {
+  const router = useRouter();
   const [inWatchlist, setInWatchlist] = useState(isInWatchlist);
   const [isPending, startTransition] = useTransition();
 
-  const handleToggle = () => {
+  useEffect(() => {
+    setInWatchlist(isInWatchlist);
+  }, [isInWatchlist]);
+
+  const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
     const nextState = !inWatchlist;
     setInWatchlist(nextState);
 
@@ -29,6 +38,7 @@ const WatchlistButton = ({
           if (res?.success) {
             toast.success(`Added ${symbol} to watchlist`);
             onWatchlistChange?.(symbol, true);
+            router.refresh();
           } else {
             setInWatchlist(!nextState);
             toast.error(res?.error || 'Failed to add to watchlist');
@@ -38,6 +48,7 @@ const WatchlistButton = ({
           if (res?.success) {
             toast.success(`Removed ${symbol} from watchlist`);
             onWatchlistChange?.(symbol, false);
+            router.refresh();
           } else {
             setInWatchlist(!nextState);
             toast.error(res?.error || 'Failed to remove from watchlist');
@@ -55,10 +66,12 @@ const WatchlistButton = ({
       <Button
         type="button"
         variant="ghost"
+        size="icon"
         disabled={isPending}
         onClick={handleToggle}
-        className={cn('watchlist-icon-btn', inWatchlist && 'watchlist-icon-added')}
+        className={cn('watchlist-icon-btn p-0', inWatchlist && 'watchlist-icon-added')}
         aria-label={inWatchlist ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
+        title={inWatchlist ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
       >
         <span className="watchlist-icon">
           {showTrashIcon && inWatchlist ? (

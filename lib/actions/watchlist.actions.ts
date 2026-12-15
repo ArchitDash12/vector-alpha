@@ -1,91 +1,67 @@
 'use server';
 
-import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { auth } from '@/lib/better-auth/auth';
-import { headers } from 'next/headers';
+import { getStockFinancialData } from '@/lib/actions/finnhub.actions';
+import { findWatchlistSymbolsByEmail, resolveUserIdsByEmail } from '@/lib/watchlist';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 
-export async function getWatchlistSymbolsByEmail(email: string): Promise<string[]> {
-  try {
-    if (!email) return [];
+async function getAuthenticatedUserContext() {
+  const session = await auth?.api.getSession({
+    headers: await headers(),
+  });
 
-    const mongoose = await connectToDatabase();
-    const db = mongoose.connection.db;
-
-    if (!db) {
-      console.error('Database connection not established');
-      return [];
-    }
-
-    const user =
-      (await db.collection('user').findOne({ email })) ||
-      (await db.collection('users').findOne({ email }));
-
-    if (!user) {
-      return [];
-    }
-
-    const userIdString = user._id ? user._id.toString() : '';
-    const userAuthId = typeof user.id === 'string' ? user.id : '';
-    const userIds = Array.from(new Set([userIdString, userAuthId].filter(Boolean)));
-
-    if (userIds.length === 0) {
-      return [];
-    }
-
-    const items = await Watchlist.find(
-      userIds.length === 1 ? { userId: userIds[0] } : { userId: { $in: userIds } },
-      { symbol: 1, _id: 0 }
-    ).lean();
-
-    return items.map((item) => String(item.symbol));
-  } catch (error) {
-    console.error(`Failed to fetch watchlist symbols for email ${email}:`, error);
-    return [];
+  if (!session?.user?.email) {
+    return { error: 'Unauthorized' as const };
   }
+
+  const resolved = await resolveUserIdsByEmail(session.user.email);
+  if (!resolved) {
+    return { error: 'User not found' as const };
+  }
+
+  return {
+    primaryUserId: resolved.primaryUserId,
+    userIds: resolved.userIds,
+  };
 }
 
-export async function addToWatchlist(symbol: string, company: string): Promise<{ success: boolean; error?: string }> {
-  try {
-    const session = await auth?.api.getSession({
-      headers: await headers(),
-    });
+export async function getWatchlistSymbolsByEmail(email: string): Promise<string[]> {
+  return findWatchlistSymbolsByEmail(email);
+}
 
-    if (!session?.user?.email) {
-      return { success: false, error: 'Unauthorized' };
+export async function addToWatchlist(
+  symbol: string,
+  company: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (!cleanSymbol) {
+      return { success: false, error: 'Stock symbol is required' };
     }
 
-    const mongoose = await connectToDatabase();
-    const db = mongoose.connection.db;
-    if (!db) return { success: false, error: 'Database connection failed' };
+    const userContext = await getAuthenticatedUserContext();
+    if ('error' in userContext) {
+      return { success: false, error: userContext.error };
+    }
 
-    const user =
-      (await db.collection('user').findOne({ email: session.user.email })) ||
-      (await db.collection('users').findOne({ email: session.user.email }));
+    const cleanCompany = company?.trim() || cleanSymbol;
 
-    if (!user) return { success: false, error: 'User not found' };
-
-    const userIdString = user._id ? user._id.toString() : '';
-    const userAuthId = typeof user.id === 'string' ? user.id : '';
-    const userId = userAuthId || userIdString;
-
-    if (!userId) return { success: false, error: 'User ID not found' };
-
-    const upperSymbol = symbol.toUpperCase();
     await Watchlist.findOneAndUpdate(
-      { userId, symbol: upperSymbol },
+      { userId: userContext.primaryUserId, symbol: cleanSymbol },
       {
-        userId,
-        symbol: upperSymbol,
-        company: company || upperSymbol,
+        userId: userContext.primaryUserId,
+        symbol: cleanSymbol,
+        company: cleanCompany,
         addedAt: new Date(),
       },
       { upsert: true, new: true }
     );
 
     revalidatePath('/watchlist');
-    revalidatePath(`/stocks/${upperSymbol}`);
+    revalidatePath(`/stocks/${cleanSymbol}`);
+    revalidatePath('/', 'layout');
 
     return { success: true };
   } catch (error) {
@@ -95,45 +71,79 @@ export async function addToWatchlist(symbol: string, company: string): Promise<{
   }
 }
 
-export async function removeFromWatchlist(symbol: string): Promise<{ success: boolean; error?: string }> {
+export async function removeFromWatchlist(
+  symbol: string
+): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await auth?.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.email) {
-      return { success: false, error: 'Unauthorized' };
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (!cleanSymbol) {
+      return { success: false, error: 'Stock symbol is required' };
     }
 
-    const mongoose = await connectToDatabase();
-    const db = mongoose.connection.db;
-    if (!db) return { success: false, error: 'Database connection failed' };
+    const userContext = await getAuthenticatedUserContext();
+    if ('error' in userContext) {
+      return { success: false, error: userContext.error };
+    }
 
-    const user =
-      (await db.collection('user').findOne({ email: session.user.email })) ||
-      (await db.collection('users').findOne({ email: session.user.email }));
-
-    if (!user) return { success: false, error: 'User not found' };
-
-    const userIdString = user._id ? user._id.toString() : '';
-    const userAuthId = typeof user.id === 'string' ? user.id : '';
-    const userIds = Array.from(new Set([userIdString, userAuthId].filter(Boolean)));
-
-    if (userIds.length === 0) return { success: false, error: 'User ID not found' };
-
-    const upperSymbol = symbol.toUpperCase();
     await Watchlist.findOneAndDelete({
-      userId: { $in: userIds },
-      symbol: upperSymbol,
+      userId: { $in: userContext.userIds },
+      symbol: cleanSymbol,
     });
 
     revalidatePath('/watchlist');
-    revalidatePath(`/stocks/${upperSymbol}`);
+    revalidatePath(`/stocks/${cleanSymbol}`);
+    revalidatePath('/', 'layout');
 
     return { success: true };
   } catch (error) {
     console.error(`Failed to remove ${symbol} from watchlist:`, error);
     const errorMessage = error instanceof Error ? error.message : 'Failed to remove from watchlist';
     return { success: false, error: errorMessage };
+  }
+}
+
+export async function getWatchlistWithData(): Promise<StockWithData[]> {
+  try {
+    const userContext = await getAuthenticatedUserContext();
+    if ('error' in userContext) {
+      return [];
+    }
+
+    const items = await Watchlist.find(
+      userContext.userIds.length === 1
+        ? { userId: userContext.userIds[0] }
+        : { userId: { $in: userContext.userIds } }
+    )
+      .sort({ addedAt: -1 })
+      .lean();
+
+    if (!items || items.length === 0) {
+      return [];
+    }
+
+    const enriched = await Promise.all(
+      items.map(async (item) => {
+        const cleanSymbol = String(item.symbol).trim().toUpperCase();
+        const details = await getStockFinancialData(cleanSymbol);
+
+        return {
+          userId: String(item.userId),
+          symbol: cleanSymbol,
+          company: String(item.company || details.company || cleanSymbol),
+          addedAt: item.addedAt ? new Date(item.addedAt) : new Date(),
+          currentPrice: details.currentPrice,
+          changePercent: details.changePercent,
+          priceFormatted: details.priceFormatted,
+          changeFormatted: details.changeFormatted,
+          marketCap: details.marketCap,
+          peRatio: details.peRatio,
+        } satisfies StockWithData;
+      })
+    );
+
+    return enriched;
+  } catch (error) {
+    console.error('Failed to fetch watchlist with stock data:', error);
+    return [];
   }
 }
